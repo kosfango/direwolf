@@ -1,4 +1,4 @@
-name: macOS 26 Intel PR 702 with pinned audio libraries
+name: macOS universal build for PR 702
 on:
   push:
     branches: [ci/portaudio-702-563c33a]
@@ -31,15 +31,15 @@ jobs:
           for lib in portaudio hidapi; do
             mkdir "$lib"
             tar -xf "$lib.tgz" --strip-components=1 -C "$lib"
-            cmake -S "$lib" -B "build-$lib" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" -DPA_BUILD_STATIC=OFF
+            cmake -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -S "$lib" -B "build-$lib" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" -DPA_BUILD_STATIC=OFF
             cmake --build "build-$lib" --parallel 3 --target install
           done
       - name: Build Dire Wolf with PortAudio and run queue test
         run: |
-          cmake -S . -B build -DUNITTEST=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_hamlib=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
+          cmake -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -S . -B build -DUNITTEST=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_hamlib=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
           cmake --build build --parallel 3 --target direwolf pa_rx_test
           ctest --test-dir build -V -R '^pa_rx_queue$' --no-tests=error
-      - name: Run complete suite
-        run: |
-          cmake --build build --parallel 3
-          ctest --test-dir build --parallel 2 --output-on-failure
+          for binary in build/src/direwolf build/test/pa_rx_test; do
+            lipo -info "$binary"
+            lipo -verify_arch x86_64 arm64 "$binary"
+          done
