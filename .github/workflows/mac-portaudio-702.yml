@@ -1,0 +1,36 @@
+name: macOS PortAudio PR 702
+on:
+  push:
+    branches: [ci/portaudio-702-563c33a]
+permissions:
+  contents: read
+jobs:
+  macOS:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 563c33a2a1546c8739fd95ce4246255a29547a6d
+          persist-credentials: false
+      - name: Check Dispatch queue with Apple Clang
+        run: |
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+          clang --version
+          clang -std=gnu11 -O2 -Wall -Wextra -Werror -Isrc test/pa_rx_test.c -o /tmp/pa_rx_test
+          /tmp/pa_rx_test
+      - name: Install audio dependencies
+        run: brew install portaudio hidapi
+      - name: Build Dire Wolf with PortAudio and run queue test
+        run: |
+          cmake -S . -B build -DUNITTEST=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_hamlib=ON -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+          cmake --build build --parallel 3 --target direwolf pa_rx_test
+          ctest --test-dir build -V -R '^pa_rx_queue$' --no-tests=error
+      - name: Run complete suite
+        run: |
+          cmake --build build --parallel 3
+          ctest --test-dir build --parallel 2 --output-on-failure
