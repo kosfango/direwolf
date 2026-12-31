@@ -1,4 +1,4 @@
-name: macOS Intel PortAudio PR 702
+name: macOS ARM64 PortAudio PR 702
 on:
   push:
     branches: [ci/portaudio-702-563c33a]
@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   macOS:
-    runs-on: macos-26-intel
+    runs-on: macos-15
     timeout-minutes: 15
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
