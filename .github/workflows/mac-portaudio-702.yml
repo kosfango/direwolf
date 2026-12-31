@@ -41,5 +41,5 @@ jobs:
           ctest --test-dir build -V -R '^pa_rx_queue$' --no-tests=error
           for binary in build/src/direwolf build/test/pa_rx_test; do
             lipo -info "$binary"
-            lipo -verify_arch x86_64 arm64 "$binary"
+            lipo "$binary" -verify_arch x86_64 arm64
           done
