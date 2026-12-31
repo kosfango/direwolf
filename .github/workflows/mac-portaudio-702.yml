@@ -1,4 +1,4 @@
-name: macOS ARM64 PortAudio PR 702
+name: macOS 26 Intel PR 702 with pinned audio libraries
 on:
   push:
     branches: [ci/portaudio-702-563c33a]
@@ -6,10 +6,8 @@ permissions:
   contents: read
 jobs:
   macOS:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 15
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: 1
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,11 +21,22 @@ jobs:
           clang --version
           clang -std=gnu11 -O2 -Wall -Wextra -Werror -Isrc test/pa_rx_test.c -o /tmp/pa_rx_test
           /tmp/pa_rx_test
-      - name: Install audio dependencies
-        run: brew install portaudio hidapi
+      - name: Build PortAudio and HIDAPI in an isolated prefix
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://codeload.github.com/PortAudio/portaudio/tar.gz/refs/tags/v19.7.0 -o portaudio.tgz
+          curl -fsSL --retry 3 https://codeload.github.com/libusb/hidapi/tar.gz/refs/tags/hidapi-0.14.0 -o hidapi.tgz
+          echo '5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0  portaudio.tgz' | shasum -a 256 -c -
+          echo 'a5714234abe6e1f53647dd8cba7d69f65f71c558b7896ed218864ffcf405bcbd  hidapi.tgz' | shasum -a 256 -c -
+          for lib in portaudio hidapi; do
+            mkdir "$lib"
+            tar -xf "$lib.tgz" --strip-components=1 -C "$lib"
+            cmake -S "$lib" -B "build-$lib" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" -DPA_BUILD_STATIC=OFF
+            cmake --build "build-$lib" --parallel 3 --target install
+          done
       - name: Build Dire Wolf with PortAudio and run queue test
         run: |
-          cmake -S . -B build -DUNITTEST=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_hamlib=ON -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+          cmake -S . -B build -DUNITTEST=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_hamlib=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
           cmake --build build --parallel 3 --target direwolf pa_rx_test
           ctest --test-dir build -V -R '^pa_rx_queue$' --no-tests=error
       - name: Run complete suite
